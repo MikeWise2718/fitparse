@@ -9,6 +9,7 @@ from sqlalchemy.orm import aliased
 from ..models import BestEffort, DailyHealth, Device, ProfileSnapshot, Session, db
 
 CTL_DAYS, ATL_DAYS = 42, 7
+AVG_DAYS = 28                    # the plain average load drawn over the daily bars
 VO2_SPORTS = {'running': 'run', 'cycling': 'bike'}
 
 
@@ -25,31 +26,32 @@ def _sessions(user_id: int, sports: list | None = None):
 def fitness_series(user_id: int, start: date | None, end: date | None, load_sports: list | None = None) -> dict:
     """CTL (42 d) / ATL (7 d) exponentially weighted load, TSB = yesterday's CTL - ATL.
     Always integrated from the first activity so the window's left edge is not artificially zero.
-    `load_7d` is the plain average daily load of the last 7 days (rest days count as 0): the
-    smoothed load drawn over the daily bars, on their scale. ATL is the same idea, weighted."""
+    `load_28d` is the plain average daily load of the last 28 days (rest days count as 0): the
+    smoothed load drawn over the daily bars, on their scale. It sits between ATL (7 d, weighted)
+    and CTL (42 d, weighted), and a day leaves it after exactly 28 days."""
     rows = (_sessions(user_id, load_sports).filter(Session.load.isnot(None))
             .with_entities(func.date(Session.start_time), func.sum(Session.load))
             .group_by(func.date(Session.start_time)).all())
     if not rows:
-        return {'days': [], 'load': [], 'load_7d': [], 'ctl': [], 'atl': [], 'tsb': []}
+        return {'days': [], 'load': [], 'load_28d': [], 'ctl': [], 'atl': [], 'tsb': []}
     daily = {date.fromisoformat(d): float(v) for d, v in rows}
     first, last = min(daily), max(max(daily), date.today())
     end = min(end or last, last)
     k_ctl, k_atl = 1 - math.exp(-1 / CTL_DAYS), 1 - math.exp(-1 / ATL_DAYS)
     ctl = atl = 0.0
-    out = {'days': [], 'load': [], 'load_7d': [], 'ctl': [], 'atl': [], 'tsb': []}
-    week = []                                   # the last 7 days' loads
+    out = {'days': [], 'load': [], 'load_28d': [], 'ctl': [], 'atl': [], 'tsb': []}
+    window = []                                 # the last AVG_DAYS days' loads
     day = first
     while day <= end:
         tsb = ctl - atl
         load = daily.get(day, 0.0)
         ctl += (load - ctl) * k_ctl
         atl += (load - atl) * k_atl
-        week = (week + [load])[-7:]
+        window = (window + [load])[-AVG_DAYS:]
         if start is None or day >= start:
             out['days'].append(day.isoformat())
             out['load'].append(round(load, 1))
-            out['load_7d'].append(round(sum(week) / 7, 1))
+            out['load_28d'].append(round(sum(window) / AVG_DAYS, 1))
             out['ctl'].append(round(ctl, 1))
             out['atl'].append(round(atl, 1))
             out['tsb'].append(round(tsb, 1))
