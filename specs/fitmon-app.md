@@ -492,7 +492,7 @@ gets an account until A.1–A.5 and the Tailscale HTTPS front (5.3) are done.
 
 ---
 
-### 8.2 Build log - 2026-09-22 to 2026-11-28 (v0.4.4 - v0.9.2)
+### 8.2 Build log - 2026-09-22 to 2026-11-28 (v0.4.4 - v0.9.3)
 
 Versions before 0.4.4 are in `git log`. From there, all deployed to munchlax:
 
@@ -533,6 +533,7 @@ Versions before 0.4.4 are in `git log`. From there, all deployed to munchlax:
 | 0.9.0 | Two-tone purple theme after ccfleet's two-tone green: deep violet header band (#2e1065, same in light and dark), lavender page, filter bar and table heads, violet accent (#6d28d9 / #a78bfa dark); form controls take the accent. Strength moved from purple to pink (#d6409f) so it does not read as theme colour; the training-days calendar shades in the accent. Landing pictures retaken (the playback animation unchanged; Cost per watt hidden there, the demo has no samples) |
 | 0.9.1 | Fix: the header Sync button was white on white in light mode (buttons inherit the text colour but sit on the panel colour, and the header text is now near-white). Header buttons get the band's style: transparent, light text, lilac outline. A contrast check of every button, input, select and tag on all pages in light and dark found no other case |
 | 0.9.2 | Dashboard fitness chart: the daily-load axis is sized to ordinary days (95th percentile of days with load × 1.4, rounded up to 50) when one day towers over them; the 70.3 (load 374 against a usual 30-100) had stretched it to 400. Taller days are cut at the top, the axis title says so, the tooltip keeps the real value |
+| 0.9.3 | Fitness chart: a **7-day average load** line (`load_7d` from `/api/fitness`, rest days count as 0), and everything on **one axis** (load per day): with the bars on a second axis the 7-day average and ATL, nearly the same number, were drawn at different heights. The top is still sized to ordinary days, taller days cut off. Landing stills retaken |
 
 Data corrections made on munchlax 2026-10-15: the 70.3 run leg trimmed at the official split
 3:10:01; a 2022 gravel ride saved as a run changed to cycling (it held the 400 m / 1 km / mile

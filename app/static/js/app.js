@@ -337,22 +337,25 @@ async function loadDashboard() {
     state.staleNote = stale > 30 ? `newest activity is ${Math.round(stale)} days old - sync Garmin or upload under Import` : '';
     showNote();
 
-    // The daily-load axis is sized to ordinary days: one race (a 70.3 at load 374, against a usual
-    // 30-100) stretched it to 400 and squashed every other bar into the bottom quarter. Taller
-    // days are cut at the top; the tooltip still gives their real value.
+    // ONE axis: daily load, its 7-day average, CTL, ATL and TSB are all load per day. With the bars
+    // on a second axis the 7-day average and ATL - nearly the same number - were drawn at
+    // different heights, and the bars' scale did not match the lines.
+    // The axis top is sized to ordinary days: one race (a 70.3 at load 374, against a usual
+    // 30-100) stretched it to 400 and squashed every other bar. Taller days are cut at the top;
+    // the tooltip still gives their real value.
     const dayLoads = fit.load.filter((v) => v > 0).sort((a, b) => a - b);
     const p95 = dayLoads[Math.floor(dayLoads.length * 0.95)] || 0, tallest = dayLoads[dayLoads.length - 1] || 0;
-    const loadMax = tallest > p95 * 1.6 ? Math.ceil((p95 * 1.4) / 50) * 50 : undefined;
+    const lineTop = Math.max(0, ...fit.ctl, ...fit.atl, ...fit.load_7d);
+    const loadMax = tallest > p95 * 1.6 ? Math.ceil(Math.max(p95 * 1.4, lineTop * 1.1) / 50) * 50 : undefined;
     chart('dash-fitness-chart', {data: {labels: fit.days, datasets: [
-        {type: 'bar', label: 'daily load', data: fit.load, backgroundColor: 'rgba(138,147,166,.35)', yAxisID: 'y1'},
-        {type: 'line', label: 'fitness (CTL)', data: fit.ctl, borderColor: '#0b6bcb', pointRadius: 0, borderWidth: 2, yAxisID: 'y'},
-        {type: 'line', label: 'fatigue (ATL)', data: fit.atl, borderColor: '#e4572e', pointRadius: 0, borderWidth: 1.5, yAxisID: 'y'},
-        {type: 'line', label: 'form (TSB)', data: fit.tsb, borderColor: '#1a8a4a', pointRadius: 0, borderWidth: 1.5, yAxisID: 'y', fill: {target: 'origin', above: 'rgba(26,138,74,.10)', below: 'rgba(192,57,43,.10)'}}]},
-        // Name both axes: with only y1 declared, Chart.js bound every dataset to it and drew an
-        // empty 0-1 'y' axis on the left.
-        options: {scales: {x: timeAxis(), y: {position: 'left', title: {display: true, text: 'CTL · ATL · TSB'}},
-                           y1: {position: 'right', grid: {drawOnChartArea: false}, min: 0, max: loadMax,
-                                title: {display: true, text: loadMax ? `daily load (days over ${loadMax} cut off)` : 'daily load'}}}}});
+        {type: 'bar', label: 'daily load', data: fit.load, backgroundColor: 'rgba(138,147,166,.35)', order: 2},
+        // The bars smoothed: average of the last 7 days. ATL is the same idea, weighted to recent days.
+        {type: 'line', label: 'load, 7-day average', data: fit.load_7d, borderColor: '#6b6f7d', borderWidth: 2, pointRadius: 0},
+        {type: 'line', label: 'fitness (CTL)', data: fit.ctl, borderColor: '#0b6bcb', pointRadius: 0, borderWidth: 2},
+        {type: 'line', label: 'fatigue (ATL)', data: fit.atl, borderColor: '#e4572e', pointRadius: 0, borderWidth: 1.5},
+        {type: 'line', label: 'form (TSB)', data: fit.tsb, borderColor: '#1a8a4a', pointRadius: 0, borderWidth: 1.5, fill: {target: 'origin', above: 'rgba(26,138,74,.10)', below: 'rgba(192,57,43,.10)'}}]},
+        options: {scales: {x: timeAxis(), y: {max: loadMax,
+            title: {display: true, text: 'load per day' + (loadMax ? ` (days over ${loadMax} cut off)` : '')}}}}});
     state.dashVolume = vol; volumeChart('dash-volume-chart', vol, $('dash-volume-metric').value);
     const recent = await api('/api/activities?limit=8');
     table('dash-recent', [{label: 'When', get: (r) => fmt.when(r.start_time, r.utc_offset_s)}, {label: 'Sport', html: (r) => tag(r.sport, r.sub_sport)},

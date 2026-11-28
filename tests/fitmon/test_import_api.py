@@ -679,3 +679,13 @@ def test_run_cost_uses_the_running_power_ftp(app, home, alice, import_file):
     assert abs(p['expected'] - hours * (norm / 300) ** 2 * 100) < 0.2
     assert not p['steady'] and p['why'] == 'treadmill' and 'rolling' not in p
     assert alice.get('/api/trends/cost?sport=swimming').status_code == 400
+
+
+def test_fitness_series_has_a_7_day_average_load(alice, import_file):
+    """One session's load shows in the 7-day average as a seventh, for exactly 7 days."""
+    import_file(alice.user_id)
+    f = alice.get('/api/fitness').get_json()
+    assert len(f['load_7d']) == len(f['days'])
+    i = next(k for k, v in enumerate(f['load']) if v)
+    week = f['load_7d'][i:i + 8]
+    assert all(abs(v - f['load'][i] / 7) < 0.11 for v in week[:7]) and week[7] == 0

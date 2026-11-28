@@ -24,27 +24,32 @@ def _sessions(user_id: int, sports: list | None = None):
 
 def fitness_series(user_id: int, start: date | None, end: date | None, load_sports: list | None = None) -> dict:
     """CTL (42 d) / ATL (7 d) exponentially weighted load, TSB = yesterday's CTL - ATL.
-    Always integrated from the first activity so the window's left edge is not artificially zero."""
+    Always integrated from the first activity so the window's left edge is not artificially zero.
+    `load_7d` is the plain average daily load of the last 7 days (rest days count as 0): the
+    smoothed load drawn over the daily bars, on their scale. ATL is the same idea, weighted."""
     rows = (_sessions(user_id, load_sports).filter(Session.load.isnot(None))
             .with_entities(func.date(Session.start_time), func.sum(Session.load))
             .group_by(func.date(Session.start_time)).all())
     if not rows:
-        return {'days': [], 'load': [], 'ctl': [], 'atl': [], 'tsb': []}
+        return {'days': [], 'load': [], 'load_7d': [], 'ctl': [], 'atl': [], 'tsb': []}
     daily = {date.fromisoformat(d): float(v) for d, v in rows}
     first, last = min(daily), max(max(daily), date.today())
     end = min(end or last, last)
     k_ctl, k_atl = 1 - math.exp(-1 / CTL_DAYS), 1 - math.exp(-1 / ATL_DAYS)
     ctl = atl = 0.0
-    out = {'days': [], 'load': [], 'ctl': [], 'atl': [], 'tsb': []}
+    out = {'days': [], 'load': [], 'load_7d': [], 'ctl': [], 'atl': [], 'tsb': []}
+    week = []                                   # the last 7 days' loads
     day = first
     while day <= end:
         tsb = ctl - atl
         load = daily.get(day, 0.0)
         ctl += (load - ctl) * k_ctl
         atl += (load - atl) * k_atl
+        week = (week + [load])[-7:]
         if start is None or day >= start:
             out['days'].append(day.isoformat())
             out['load'].append(round(load, 1))
+            out['load_7d'].append(round(sum(week) / 7, 1))
             out['ctl'].append(round(ctl, 1))
             out['atl'].append(round(atl, 1))
             out['tsb'].append(round(tsb, 1))
