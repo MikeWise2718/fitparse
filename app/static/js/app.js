@@ -337,6 +337,12 @@ async function loadDashboard() {
     state.staleNote = stale > 30 ? `newest activity is ${Math.round(stale)} days old - sync Garmin or upload under Import` : '';
     showNote();
 
+    // The daily-load axis is sized to ordinary days: one race (a 70.3 at load 374, against a usual
+    // 30-100) stretched it to 400 and squashed every other bar into the bottom quarter. Taller
+    // days are cut at the top; the tooltip still gives their real value.
+    const dayLoads = fit.load.filter((v) => v > 0).sort((a, b) => a - b);
+    const p95 = dayLoads[Math.floor(dayLoads.length * 0.95)] || 0, tallest = dayLoads[dayLoads.length - 1] || 0;
+    const loadMax = tallest > p95 * 1.6 ? Math.ceil((p95 * 1.4) / 50) * 50 : undefined;
     chart('dash-fitness-chart', {data: {labels: fit.days, datasets: [
         {type: 'bar', label: 'daily load', data: fit.load, backgroundColor: 'rgba(138,147,166,.35)', yAxisID: 'y1'},
         {type: 'line', label: 'fitness (CTL)', data: fit.ctl, borderColor: '#0b6bcb', pointRadius: 0, borderWidth: 2, yAxisID: 'y'},
@@ -345,7 +351,8 @@ async function loadDashboard() {
         // Name both axes: with only y1 declared, Chart.js bound every dataset to it and drew an
         // empty 0-1 'y' axis on the left.
         options: {scales: {x: timeAxis(), y: {position: 'left', title: {display: true, text: 'CTL · ATL · TSB'}},
-                           y1: {position: 'right', grid: {drawOnChartArea: false}, title: {display: true, text: 'daily load'}}}}});
+                           y1: {position: 'right', grid: {drawOnChartArea: false}, min: 0, max: loadMax,
+                                title: {display: true, text: loadMax ? `daily load (days over ${loadMax} cut off)` : 'daily load'}}}}});
     state.dashVolume = vol; volumeChart('dash-volume-chart', vol, $('dash-volume-metric').value);
     const recent = await api('/api/activities?limit=8');
     table('dash-recent', [{label: 'When', get: (r) => fmt.when(r.start_time, r.utc_offset_s)}, {label: 'Sport', html: (r) => tag(r.sport, r.sub_sport)},
