@@ -7,7 +7,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 
 from flask.json.provider import DefaultJSONProvider
 
-__version__ = '0.9.4'
+__version__ = '0.10.0'
 
 
 class _IsoJSONProvider(DefaultJSONProvider):

@@ -8,9 +8,9 @@ from flask import Blueprint, Response, current_app, g, jsonify, request
 
 from .. import auth
 from ..events import event_logger
-from ..models import Route, Session, db
+from ..models import Route, RouteMatch, Session, db
 from ..routing import fit, geo, plan
-from ..routing.brouter import SPORT_LABELS, RouterError, default_router, sport_for_session
+from ..routing.brouter import FAMILY, SPORT_LABELS, RouterError, default_router, sport_for_session
 from ..services import routelib
 from ..settings import get_user_settings
 
@@ -48,6 +48,14 @@ def _engine_error(exc: RouterError):
                   'No path found there. Try a point nearer a road or track.', 503 if unreachable else 422)
 
 
+def _times_done() -> tuple[dict, dict]:
+    """({route id: how many activities followed it}, {route id: when last})."""
+    rows = (db.session.query(RouteMatch.route_id, db.func.count(), db.func.max(Session.start_time))
+            .join(Session, db.and_(Session.file_id == RouteMatch.file_id, Session.idx == RouteMatch.idx))
+            .filter(RouteMatch.user_id == g.user.id).group_by(RouteMatch.route_id).all())
+    return {r[0]: r[1] for r in rows}, {r[0]: r[2] for r in rows}
+
+
 @routes_bp.route('/api/routes')
 def list_routes():
     pending = routelib.refresh(_home(), g.user.id, budget_s=float(request.args.get('budget', 3)))
@@ -58,12 +66,7 @@ def list_routes():
     if text:
         q = q.filter(db.or_(Route.name.ilike(f'%{text}%'), Route.notes.ilike(f'%{text}%')))
     routes = q.order_by(Route.starred.desc(), Route.name).all()
-    from ..models import RouteMatch
-    rows = (db.session.query(RouteMatch.route_id, db.func.count(), db.func.max(Session.start_time))
-            .join(Session, db.and_(Session.file_id == RouteMatch.file_id, Session.idx == RouteMatch.idx))
-            .filter(RouteMatch.user_id == g.user.id).group_by(RouteMatch.route_id).all())
-    counts = {r[0]: r[1] for r in rows}
-    last = {r[0]: r[2] for r in rows}
+    counts, last = _times_done()
     return jsonify({'routes': [_route_dict(r, counts, last) for r in routes], 'pending': pending,
                     'sports': SPORT_LABELS})
 
@@ -168,6 +171,37 @@ def route_gpx(route_id):
     safe = routelib.safe_filename(r.name)
     return Response(routelib.gpx(r, coords), mimetype='application/gpx+xml',
                     headers={'Content-Disposition': f'attachment; filename={safe}.gpx'})
+
+
+@routes_bp.route('/api/export/cycle-routes')
+def export_cycle_routes():
+    """Saved and suggested cycling routes as GeoJSON, for other programs (token scope
+    'cycle-routes'). Where and how often, nothing about the body: no heart rate, power, weight,
+    pace or time of day beyond the last ride's start. Add nothing of that kind here."""
+    pending = routelib.refresh(_home(), g.user.id, budget_s=20)
+    counts, last = _times_done()
+    features = []
+
+    def add(coords, **props):
+        features.append({'type': 'Feature', 'id': props['id'], 'properties': props,
+                         'geometry': {'type': 'LineString', 'coordinates': [c[:2] for c in coords]}})
+
+    for r in auth.scoped(Route).filter(Route.sport.in_([s for s, f in FAMILY.items() if f == 'bike'])).order_by(Route.name).all():
+        coords = plan.flatten(routelib.load_plan(_home(), r))
+        if len(coords) >= 2:
+            add(coords, id=r.uuid, status='saved', name=r.name, sport=r.sport, kind=r.kind,
+                distance_m=round(r.distance_m or 0), rides=counts.get(r.id, 0), last_ride=last.get(r.id))
+    for s in routelib.suggestions(g.user.id):
+        if FAMILY.get(s['sport']) != 'bike':
+            continue
+        ride = auth.get_owned(Session, s['session_id'])
+        # The line it would get if it were saved now: the newest ride's own track.
+        add(plan.flatten(routelib.plan_from_session(ride)), id=s['key'], status='suggested',
+            name=routelib.default_name(ride), sport=s['sport'], kind=s['kind'], distance_m=s['distance_m'],
+            rides=s['count'], last_ride=s['last'])
+    event_logger.info('routes.exported', f'{len(features)} cycling routes exported', user_id=g.user.id,
+                      api_token_id=g.api_token.id if g.api_token else None)
+    return jsonify({'type': 'FeatureCollection', 'features': features, 'pending': pending})
 
 
 @routes_bp.route('/api/routes/suggestions')

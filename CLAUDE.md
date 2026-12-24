@@ -167,6 +167,9 @@ need it: they set `app.config['FITMON_ROUTER']` to `routing.brouter.StraightRout
   Another user's id is a 404. `tests/fitmon/test_scoping.py` walks every id-bearing route as the
   wrong user and **fails on any new `<arg>` it has no test id for** — add one, don't skip it.
 - Routes are private by default (`auth.PUBLIC_ENDPOINTS` is the allow-list); writes need `X-CSRF-Token`.
+- **API tokens** (`Authorization: Bearer`, other projects' scripts) open only the GET endpoints listed
+  for their scope in `auth.TOKEN_SCOPES`; a new need gets a new scope, not a wider one.
+  `/api/export/cycle-routes` carries no heart rate, power, weight or pace.
 - Bulk parsing/import/sync run in the **job worker**, never in a request. Single-file re-indexes
   run inline: "Re-parse", a trim (incl. "End here"), and a sport change. `importer.import_bytes()`
   is the only way data enters the index.

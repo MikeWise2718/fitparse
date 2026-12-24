@@ -229,6 +229,7 @@ ssh munchlax    'cd ~/projects/fitparse && /opt/homebrew/bin/uv run fitmon-sync 
 | Restart worker | `ssh -t munchlax 'sudo launchctl kickstart -k system/com.fitmon.worker'` |
 | Re-index a user now, with the code on disk (no worker restart, no sudo) | `ssh munchlax "cd ~/projects/fitparse; /opt/homebrew/bin/uv run fitmon-admin reindex -u NAME"` (`-s`: only files below the current `SCHEMA_VERSION`). Needed after a parser or FIT-profile change; ~10 min for ~1,300 files |
 | Restart the route engine | `ssh munchlax "pkill -f btools.server.RouteServer"` (launchd starts it again) |
+| Read-only key for another program | `fitmon-admin create-token -u NAME -n PROGRAM -s cycle-routes` (prints only the key on stdout, once: send it straight into the program's token file); `list-tokens -u NAME`; `revoke-token -u NAME -i ID`, or Revoke in Settings |
 | Forgotten password | `ssh -t munchlax 'cd ~/projects/fitparse && /opt/homebrew/bin/uv run fitmon-admin reset-password -u NAME'` |
 | Who is connected to Garmin | `uv run fitmon-sync status` |
 | What happened | `~/fitmon/logs/events.jsonl` (also Admin → Events) |

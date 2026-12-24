@@ -1,9 +1,11 @@
 """Authentication, CSRF, login throttling and per-user query scoping.
 
-Two ways to be logged in:
+Two ways to be logged in, plus tokens for other programs:
   * Flask signed session cookie        - browser session ("Remember me" unchecked)
   * device token cookie, 90 days       - "Remember me" checked; SHA-256 stored server-side,
                                          expiry slides forward on use, revocable per device
+  * API token, "Authorization: Bearer" - not a login: opens only the GET endpoints of its scope
+                                         (TOKEN_SCOPES), nothing else, and never a write
 """
 import hashlib
 import secrets
@@ -16,7 +18,7 @@ from flask import abort, current_app, g, jsonify, request, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from .events import event_logger
-from .models import DeviceToken, Invite, User, db, utcnow
+from .models import ApiToken, DeviceToken, Invite, User, db, utcnow
 
 DEVICE_COOKIE = 'fitmon_device'
 DEVICE_TOKEN_DAYS = 90
@@ -28,6 +30,11 @@ MIN_PASSWORD_LENGTH = 8    # NIST 800-63B floor; length is the only rule, no com
 PUBLIC_ENDPOINTS = {
     'static', 'core.ping', 'core.screenshot', 'core.screenshots', 'pages.login_page', 'pages.invite_page',
     'auth.login', 'auth.invite_info', 'auth.invite_accept',
+}
+# What an API token opens, by scope. Everything not listed is refused to a token, so a new
+# route is closed to tokens unless it is deliberately added here.
+TOKEN_SCOPES = {
+    'cycle-routes': {'routelib.export_cycle_routes'},
 }
 CSRF_EXEMPT = {'auth.login', 'auth.invite_accept'}
 
@@ -166,6 +173,50 @@ def revoke_all_tokens(user_id: int, except_id: int | None = None) -> int:
     return n
 
 
+# --------------------------------------------------------------------------- API tokens
+
+def create_api_token(user: User, name: str, scope: str) -> tuple[ApiToken, str]:
+    name = ' '.join((name or '').split())[:100]
+    if not name:
+        raise ValueError('A token needs a name: which program uses it?')
+    if scope not in TOKEN_SCOPES:
+        raise ValueError(f'Unknown scope. Known: {", ".join(sorted(TOKEN_SCOPES))}')
+    raw = 'fitmon_' + secrets.token_urlsafe(32)
+    token = ApiToken(user_id=user.id, token_sha256=sha256(raw), name=name, scope=scope)
+    db.session.add(token)
+    db.session.commit()
+    event_logger.info('auth.api_token_created', f'API token {token.id} created for {name}',
+                      user_id=user.id, api_token_id=token.id, scope=scope)
+    return token, raw
+
+
+def revoke_api_token(token: ApiToken) -> None:
+    if token.revoked_at is None:
+        token.revoked_at = utcnow()
+        db.session.commit()
+        event_logger.info('auth.api_token_revoked', f'API token {token.id} ({token.name}) revoked',
+                          user_id=token.user_id, api_token_id=token.id)
+
+
+def _bearer() -> str | None:
+    kind, _, value = request.headers.get('Authorization', '').partition(' ')
+    return value.strip() if kind.lower() == 'bearer' else None
+
+
+def _load_api_token(raw: str) -> None:
+    token = ApiToken.query.filter_by(token_sha256=sha256(raw)).first()
+    if not token or token.revoked_at:
+        return
+    user = db.session.get(User, token.user_id)
+    if not user or not user.is_active:
+        return
+    now = utcnow()
+    if not token.last_used_at or now - token.last_used_at > timedelta(hours=1):
+        token.last_used_at = now
+        db.session.commit()
+    g.user, g.api_token = user, token
+
+
 # --------------------------------------------------------------------------- request hooks
 
 def csrf_token() -> str:
@@ -177,6 +228,12 @@ def csrf_token() -> str:
 def load_user() -> None:
     g.user = None
     g.device_token_id = None
+    g.api_token = None
+    raw = _bearer()
+    if raw is not None:
+        # Judged by the token alone: a cookie sent along must not widen what it opens.
+        _load_api_token(raw)
+        return
     uid = session.get('uid')
     if uid:
         user = db.session.get(User, uid)
@@ -193,6 +250,12 @@ def require_login():
     """Deny by default. Runs after load_user for every request."""
     endpoint = request.endpoint
     if endpoint is None or endpoint in PUBLIC_ENDPOINTS:
+        return None
+    if _bearer() is not None:
+        if g.api_token is None:
+            return jsonify({'error': 'invalid_token'}), 401
+        if request.method not in ('GET', 'HEAD') or endpoint not in TOKEN_SCOPES.get(g.api_token.scope, ()):
+            return jsonify({'error': 'not_allowed_for_token'}), 403
         return None
     if g.user is None:
         if request.path.startswith('/api/'):

@@ -61,10 +61,23 @@ def main() -> int:
     invite.add_argument('-a', '--admin', action='store_true')
     invite.add_argument('-n', '--note')
 
+    token = sub.add_parser('create-token', formatter_class=RichHelpFormatter,
+                           help='make a read-only key for another program; prints only the key on stdout')
+    token.add_argument('-u', '--username', required=True)
+    token.add_argument('-n', '--name', required=True, help='which program uses it, e.g. bikecam')
+    token.add_argument('-s', '--scope', required=True, help='what it opens, e.g. cycle-routes')
+
+    tokens = sub.add_parser('list-tokens', help="one user's keys for other programs", formatter_class=RichHelpFormatter)
+    tokens.add_argument('-u', '--username', required=True)
+
+    revoke = sub.add_parser('revoke-token', help='end a key at once', formatter_class=RichHelpFormatter)
+    revoke.add_argument('-u', '--username', required=True)
+    revoke.add_argument('-i', '--id', type=int, required=True, help='id from list-tokens')
+
     args = parser.parse_args()
 
     from .. import auth, create_app
-    from ..models import User, db
+    from ..models import ApiToken, User, db
     from ..settings import get_global_settings
     app = create_app()
     with app.app_context():
@@ -128,6 +141,34 @@ def main() -> int:
                         counts[status] = counts.get(status, 0) + 1
                     bar.advance(task)
             console.print(f'[green]Re-indexed[/green] {len(ids)} file(s): ' + ', '.join(f'{k} {v}' for k, v in counts.items()))
+        elif args.command == 'create-token':
+            user = _find(args.username)
+            try:
+                row, raw = auth.create_api_token(user, args.name, args.scope)
+            except ValueError as exc:
+                Console(stderr=True).print(f'[red]{exc}[/red]')
+                return 1
+            # The key alone on stdout, so it can go straight into a file without being shown.
+            print(raw)
+            Console(stderr=True).print(f'[green]Created[/green] token {row.id} for {row.name} '
+                                       f'({row.scope}, {user.username}). It cannot be shown again.')
+        elif args.command == 'list-tokens':
+            user = _find(args.username)
+            table = Table(header_style='bold cyan')
+            for col in ('id', 'name', 'scope', 'created (UTC)', 'last used (UTC)', 'state'):
+                table.add_column(col)
+            for t in ApiToken.query.filter_by(user_id=user.id).order_by(ApiToken.id).all():
+                table.add_row(str(t.id), t.name, t.scope, f'{t.created_at:%Y-%m-%d %H:%M}',
+                              f'{t.last_used_at:%Y-%m-%d %H:%M}' if t.last_used_at else '-',
+                              '[red]revoked[/red]' if t.revoked_at else 'active')
+            console.print(table)
+        elif args.command == 'revoke-token':
+            row = ApiToken.query.filter_by(id=args.id, user_id=_find(args.username).id).first()
+            if not row:
+                console.print(f'[red]{args.username} has no token {args.id}.[/red]')
+                return 1
+            auth.revoke_api_token(row)
+            console.print(f'Token {row.id} ({row.name}) is revoked.')
         elif args.command == 'invite':
             admin = User.query.filter_by(role='admin').order_by(User.id).first()
             _, raw = auth.create_invite(admin.id if admin else None,

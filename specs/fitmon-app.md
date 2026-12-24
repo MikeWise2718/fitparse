@@ -339,6 +339,7 @@ not the implementation: it is single-user JSON with salted SHA-256, which is not
 | `users` | id, username (unique, case-folded), display_name, password_hash (werkzeug **scrypt**), role, is_active, created_at, last_login_at |
 | `device_tokens` | id, user_id, **token_sha256** (the raw token exists only in the cookie), device_name (from UA), created_at, last_used_at, expires_at (= now + 90 d, slides on use), revoked_at |
 | `invites` | token_sha256, role, created_by, expires_at, used_by, used_at |
+| `api_tokens` | id, user_id, token_sha256, name (the program), scope, created_at, last_used_at, revoked_at. Keys for other programs; not a login |
 | per-user settings | `~/fitmon/users/<id>/settings.json` via `/api/settings` (server-side rule still holds; now per user) + a global admin settings file |
 
 ### 7.3 Mechanics
@@ -397,6 +398,8 @@ GET  /api/admin/users    POST /api/admin/users/<id>/disable | /enable | /role
 GET  /api/admin/invites  POST /api/admin/invites         POST /api/admin/invites/<id>/revoke
 POST /api/sync/login     POST /api/sync/login/mfa        POST /api/sync/disconnect
 GET  /api/account/export                         POST /api/account/delete
+GET  /api/auth/api-tokens                        POST /api/auth/api-tokens/<id>/revoke
+GET  /api/export/cycle-routes   (login, or Authorization: Bearer with scope cycle-routes)
 ```
 CLI: `fitmon-admin create-user | reset-password | list-users | disable-user` (rich, short flags)
 — the recovery path when the only admin forgets their password.
@@ -492,7 +495,7 @@ gets an account until A.1–A.5 and the Tailscale HTTPS front (5.3) are done.
 
 ---
 
-### 8.2 Build log - 2026-09-22 to 2026-11-28 (v0.4.4 - v0.9.4)
+### 8.2 Build log - 2026-09-22 to 2026-12-24 (v0.4.4 - v0.10.0)
 
 Versions before 0.4.4 are in `git log`. From there, all deployed to munchlax:
 
@@ -535,6 +538,7 @@ Versions before 0.4.4 are in `git log`. From there, all deployed to munchlax:
 | 0.9.2 | Dashboard fitness chart: the daily-load axis is sized to ordinary days (95th percentile of days with load × 1.4, rounded up to 50) when one day towers over them; the 70.3 (load 374 against a usual 30-100) had stretched it to 400. Taller days are cut at the top, the axis title says so, the tooltip keeps the real value |
 | 0.9.3 | Fitness chart: a **7-day average load** line (`load_7d` from `/api/fitness`, rest days count as 0), and everything on **one axis** (load per day): with the bars on a second axis the 7-day average and ATL, nearly the same number, were drawn at different heights. The top is still sized to ordinary days, taller days cut off. Landing stills retaken |
 | 0.9.4 | The smoothed load line on the fitness chart is a **28-day** average (`load_28d`, was 7 days): it sits between ATL and CTL instead of doubling ATL |
+| 0.10.0 | **Access for other programs** (request from bikecam): API tokens (`api_tokens`, `fitmon-admin create-token / list-tokens / revoke-token`, list and Revoke in Settings), each opening only the GET endpoints of its scope (`auth.TOKEN_SCOPES`). First scope `cycle-routes`: `GET /api/export/cycle-routes`, saved and suggested cycling routes as GeoJSON with ride counts, no body data |
 
 Data corrections made on munchlax 2026-10-15: the 70.3 run leg trimmed at the official split
 3:10:01; a 2022 gravel ride saved as a run changed to cycling (it held the 400 m / 1 km / mile

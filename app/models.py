@@ -74,6 +74,21 @@ class DeviceToken(db.Model):
     revoked_at = db.Column(db.DateTime)
 
 
+class ApiToken(db.Model):
+    """A key for another program (not a browser) to read one kind of this person's data. `scope`
+    names what it opens: auth.TOKEN_SCOPES lists the endpoints. Only the SHA-256 is stored. It
+    does not expire; it ends when it is revoked or the account is disabled."""
+    __tablename__ = 'api_tokens'
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='CASCADE'), nullable=False, index=True)
+    token_sha256 = db.Column(db.String(64), nullable=False, unique=True)
+    name = db.Column(db.String(100), nullable=False)          # who uses it, e.g. bikecam
+    scope = db.Column(db.String(32), nullable=False)
+    created_at = db.Column(db.DateTime, default=utcnow)
+    last_used_at = db.Column(db.DateTime)
+    revoked_at = db.Column(db.DateTime)
+
+
 class Invite(db.Model):
     __tablename__ = 'invites'
     id = db.Column(db.Integer, primary_key=True)

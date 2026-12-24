@@ -3,7 +3,7 @@ from werkzeug.security import check_password_hash
 
 from .. import auth
 from ..events import event_logger
-from ..models import DeviceToken, User, db, utcnow
+from ..models import ApiToken, DeviceToken, User, db, utcnow
 
 auth_bp = Blueprint('auth', __name__)
 
@@ -123,6 +123,21 @@ def revoke_device(token_id):
     token = DeviceToken.query.filter_by(id=token_id, user_id=g.user.id).first_or_404()
     token.revoked_at = utcnow()
     db.session.commit()
+    return jsonify({'ok': True})
+
+
+@auth_bp.route('/api/auth/api-tokens')
+def api_tokens():
+    """Keys other programs read this person's data with. Made with `fitmon-admin create-token`,
+    so a borrowed browser session cannot leave a lasting key behind."""
+    rows = auth.scoped(ApiToken).filter(ApiToken.revoked_at.is_(None)).order_by(ApiToken.created_at).all()
+    return jsonify({'tokens': [{k: getattr(t, k) for k in ('id', 'name', 'scope', 'created_at', 'last_used_at')}
+                               for t in rows]})
+
+
+@auth_bp.route('/api/auth/api-tokens/<int:api_token_id>/revoke', methods=['POST'])
+def revoke_api_token(api_token_id):
+    auth.revoke_api_token(auth.get_owned(ApiToken, api_token_id))
     return jsonify({'ok': True})
 
 

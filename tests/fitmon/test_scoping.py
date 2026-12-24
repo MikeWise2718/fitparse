@@ -15,7 +15,8 @@ SKIP = {'admin.update_user', 'admin.revoke_invite', 'auth.invite_info', 'auth.in
 
 @pytest.fixture
 def alices_data(app, alice, import_file):
-    from app.models import DeviceToken, GarminActivity, Job, Session, db
+    from app import auth
+    from app.models import DeviceToken, GarminActivity, Session, User, db
     from app.services import jobs
     res = import_file(alice.user_id, SAMPLE_POWER)
     with app.app_context():
@@ -30,6 +31,7 @@ def alices_data(app, alice, import_file):
         alice.login('alice', remember=True)
         return {'file_id': res['file_id'], 'session_id': session.id, 'job_id': job.id, 'route_id': route.id,
                 'token_id': DeviceToken.query.filter_by(user_id=alice.user_id).first().id,
+                'api_token_id': auth.create_api_token(db.session.get(User, alice.user_id), 'x', 'cycle-routes')[0].id,
                 'activity_id': '777', 'name': 'record', 'fmt': 'json'}
 
 
@@ -66,7 +68,8 @@ def test_lists_only_show_own_rows(alice, bob, alices_data):
                      ('/api/jobs', 'jobs'), ('/api/sports', 'sports'), ('/api/gear', 'devices'),
                      ('/api/sync/activities', 'activities'), ('/api/import/problems', 'files'),
                      ('/api/routes', 'routes'), ('/api/routes/lines', 'lines'),
-                     ('/api/routes/suggestions', 'suggestions')]:
+                     ('/api/routes/suggestions', 'suggestions'), ('/api/export/cycle-routes', 'features'),
+                     ('/api/auth/api-tokens', 'tokens')]:
         assert bob.get(url).get_json()[key] == [], url
     assert alice.get('/api/activities').get_json()['total'] == 1
     assert bob.get('/api/dashboard').get_json()['total_sessions'] == 0

@@ -1158,6 +1158,11 @@ async function loadSettings() {
     table('set-devices', [{label: 'Browser', get: (t) => (t.device_name || '').slice(0, 60)}, {label: 'Signed in', get: (t) => fmt.when(t.created_at)}, {label: 'Last used', get: (t) => fmt.when(t.last_used_at)}, {label: 'Expires', get: (t) => fmt.day(t.expires_at)},
         {label: '', html: (t) => t.current ? '<span class="tag good">this one</span>' : `<button data-t="${t.id}">Sign out</button>`}], d.devices);
     $('set-devices').querySelectorAll('button').forEach((b) => b.addEventListener('click', async () => { await api(`/api/auth/devices/${b.dataset.t}/revoke`, {method: 'POST'}); loadSettings(); }));
+    const {tokens} = await api('/api/auth/api-tokens');
+    $('set-tokens-box').style.display = tokens.length ? '' : 'none';
+    table('set-tokens', [{label: 'Program', get: (t) => t.name}, {label: 'May read', get: (t) => ({'cycle-routes': 'cycling routes'}[t.scope] || t.scope)}, {label: 'Created', get: (t) => fmt.when(t.created_at)}, {label: 'Last used', get: (t) => t.last_used_at ? fmt.when(t.last_used_at) : 'never'},
+        {label: '', html: (t) => `<button data-t="${t.id}">Revoke</button>`}], tokens);
+    $('set-tokens').querySelectorAll('button').forEach((b) => b.addEventListener('click', async () => { await api(`/api/auth/api-tokens/${b.dataset.t}/revoke`, {method: 'POST'}); loadSettings(); }));
 }
 async function loadAdmin() {
     if (!$('view-admin')) return; const [st, users, inv, gs] = await Promise.all([api('/api/admin/status'), api('/api/admin/users'), api('/api/admin/invites'), api('/api/admin/settings')]);
