@@ -2,7 +2,7 @@
 kind: request
 from: bikecam
 date: 2026-12-24
-status: accepted
+status: done
 ---
 
 # Request: let bikecam read Mike's cycling routes from Fitmon
@@ -65,14 +65,15 @@ There is no hurry: the first trial ride is months away.
 
 ## Outcome
 
-Built in fitmon **0.10.0**, live on munchlax since 24 Dec 2026, 15:14 CET. **Still to do: the key
-itself, which Mike has to approve;** `status` goes to `done` when a script on spearow has used it.
+Built in fitmon **0.10.0**, live on munchlax since 24 Dec 2026, 15:14 CET. The key exists (made with
+Mike's yes, 15:31 CET) and is in the file below: a script on spearow got all 29 routes with it, and six
+other endpoints refused it.
 
 - **URL:** `GET https://munchlax.taild34695.ts.net:8641/api/export/cycle-routes` with
   `Authorization: Bearer <key>`. Use this HTTPS address, not `http://munchlax:8640`, which would
   send the key unencrypted over the LAN.
 - **Key file on spearow:** `~/.config/bikecam/fitmon-token` (one line, the key alone).
-- **How the key is made** (it goes into the file without being shown; Git Bash on spearow):
+- **How the key was made, and how to replace it** (it goes into the file without being shown; Git Bash on spearow):
   `ssh munchlax "cd ~/projects/fitparse; /opt/homebrew/bin/uv run fitmon-admin create-token -u mike -n bikecam -s cycle-routes" > ~/.config/bikecam/fitmon-token`
   It does not expire. Mike ends it with **Revoke** in Fitmon's Settings.
 - **What the key opens:** this one URL, GET only. Every other private endpoint answers 403, a wrong
