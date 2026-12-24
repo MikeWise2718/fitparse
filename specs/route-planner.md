@@ -2,8 +2,7 @@
 
 Status: **built in fitmon 0.6.0 (2026-10-16).** Proposed and approved the same day ("go ahead
 and implement it"). The decisions left open in §9 were taken as recommended. Where the build
-departs from the design below, §11 says so. Still open: the BRouter daemon on munchlax needs
-Mike's sudo (R.1), and the landing picture (R.13).
+departs from the design below, §11 says so. Still open: the landing picture (R.13).
 
 Mike's request (2026-10-16): *plan routes of a particular length, usually by modifying,
 lengthening or shortening a route I have tried already*, and keep a **library of running and
@@ -280,7 +279,7 @@ requests, not the worker (§11).
 | # | Task | Phase | Status |
 |---|---|---|---|
 | R.0 | Decisions in §9 | 0 | ✅ taken as recommended (§9) |
-| R.1 | Claim BRouter port; Java + BRouter server + `E5_N45`/`E5_N50` tiles on munchlax; launchd service + monthly tile refresh; doc in `docs/fitmon-deploy.md` | 1 Engine | ◐ port 8642 claimed in pokeflute (2026-10-16); `deploy/brouter/`, both plists and the deploy doc are written; **the daemon install needs Mike's sudo** |
+| R.1 | Claim BRouter port; Java + BRouter server + `E5_N45`/`E5_N50` tiles on munchlax; launchd service + monthly tile refresh; doc in `docs/fitmon-deploy.md` | 1 Engine | ✅ port 8642 claimed in pokeflute (2026-10-16); installed as a service 2026-12-24 with `deploy/install-brouter-job.sh`, and fitmon's own router gets a route for all six sports. (The hand-started trial copy had died with munchlax's restart on 2026-12-06 at the latest, so the planner had no engine until then) |
 | R.2 | `app/routing/brouter.py` client + fitmon profiles; tests against a recorded reply | 1 | ✅ run/hike → hiking-mountain, road → fastbike, gravel, mtb, bike → trekking; % unpaved and busy-road share from way tags |
 | R.3 | `routes` table + GeoJSON files + re-index; CRUD API; scoping test entries | 2 Library | ✅ |
 | R.4 | "Save as route" from an activity (simplify, keep the GPS line); Routes tab list + map; route page | 2 | ✅ |
