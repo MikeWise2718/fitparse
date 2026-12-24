@@ -70,11 +70,8 @@ the planner says the engine is down.
 ```bash
 # 1. install (no sudo; downloads ~500 MB; re-run any time)
 ssh munchlax "bash ~/projects/fitparse/deploy/brouter/setup-brouter.sh"
-# 2. the daemon and the monthly tile refresh: open a shell, then type these there
-ssh -t munchlax
-sudo cp ~/projects/fitparse/deploy/com.fitmon.brouter.plist ~/projects/fitparse/deploy/com.fitmon.brouter-tiles.plist /Library/LaunchDaemons/
-sudo launchctl bootstrap system /Library/LaunchDaemons/com.fitmon.brouter.plist
-sudo launchctl bootstrap system /Library/LaunchDaemons/com.fitmon.brouter-tiles.plist
+# 2. the daemon and the monthly tile refresh (one sudo step; ends by asking BRouter for a route)
+ssh -t munchlax 'sudo ~/projects/fitparse/deploy/install-brouter-job.sh'
 # 3. check: a route from Langen to Egelsbach
 ssh munchlax "curl -s 'http://127.0.0.1:8642/brouter?lonlats=8.667,49.994|8.645,49.967&profile=trekking&format=geojson' | head -c 300"
 ```
