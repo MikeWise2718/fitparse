@@ -62,3 +62,42 @@ services.
   should be on spearow.
 
 There is no hurry: the first trial ride is months away.
+
+## Outcome
+
+Built in fitmon **0.10.0**, live on munchlax since 24 Dec 2026, 15:14 CET. **Still to do: the key
+itself, which Mike has to approve;** `status` goes to `done` when a script on spearow has used it.
+
+- **URL:** `GET https://munchlax.taild34695.ts.net:8641/api/export/cycle-routes` with
+  `Authorization: Bearer <key>`. Use this HTTPS address, not `http://munchlax:8640`, which would
+  send the key unencrypted over the LAN.
+- **Key file on spearow:** `~/.config/bikecam/fitmon-token` (one line, the key alone).
+- **How the key is made** (it goes into the file without being shown; Git Bash on spearow):
+  `ssh munchlax "cd ~/projects/fitparse; /opt/homebrew/bin/uv run fitmon-admin create-token -u mike -n bikecam -s cycle-routes" > ~/.config/bikecam/fitmon-token`
+  It does not expire. Mike ends it with **Revoke** in Fitmon's Settings.
+- **What the key opens:** this one URL, GET only. Every other private endpoint answers 403, a wrong
+  or revoked key 401 (a test tries all endpoints).
+
+**The answer** is a GeoJSON FeatureCollection, one LineString (`[lon, lat]`) per route, with:
+
+| Property | Meaning |
+|---|---|
+| `id` | saved: a stable uuid. Suggested: the newest ride's key, so it **changes** when the route is ridden again |
+| `status` | `saved` or `suggested` |
+| `name`, `sport` | sport is `road`, `gravel`, `mtb` or `bike` |
+| `kind` | `loop`, `out_back` or `a_b` |
+| `distance_m` | length |
+| `rides`, `last_ride` | how many rides followed it, and the start of the last one (UTC) |
+
+- Lines are within 3 m of the recorded track, the precision a saved route has. A suggested
+  route's line is its newest ride.
+- `pending` at the top level is the number of activities not indexed yet; if it isn't 0, ask again.
+- No heart rate, power, weight or pace.
+
+**The data on 24 Dec 2026:** 29 routes, all `suggested` (27 gravel, 2 bike; 6 to 63 km; 195 rides,
+the last on 2 Nov 2026). No cycling route is saved yet. A ground ridden **only once** is not in
+the list, nor is a suggestion Mike has hidden; a suggested route means at least two rides over
+the same ground with the same length (within 5 %).
+
+**Later, the full 1 Hz track:** send that request when it comes. It would get its own scope, so
+this key stays limited to the routes.
